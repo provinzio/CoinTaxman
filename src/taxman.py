@@ -527,7 +527,8 @@ class Taxman:
                     first_fee_amount = op.link.change - op.change
                     first_fee_coin = op.coin if first_fee_amount else ""
                     first_fee_in_fiat = (
-                        self.price_data.get_price(op.platform, op.coin, op.utc_time)
+                        first_fee_amount
+                        * self.price_data.get_price(op.platform, op.coin, op.utc_time)
                         if first_fee_amount
                         else decimal.Decimal()
                     )
