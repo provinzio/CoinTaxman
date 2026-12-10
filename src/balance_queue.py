@@ -95,6 +95,12 @@ class BalanceQueue(abc.ABC):
 
         self._put_(item)
 
+        # Transferred coins can be older than the coins which are already here.
+        if len(self.queue) > 1 and self.queue[-2].op.utc_time > item.op.utc_time:
+            self.queue = collections.deque(
+                sorted(self.queue, key=lambda bop: bop.op.utc_time)
+            )
+
         # Remove fees which couldn't be removed before.
         if self.buffer_fee:
             # Clear the buffer.
@@ -127,6 +133,23 @@ class BalanceQueue(abc.ABC):
         assert not isinstance(op, tr.Fee)
         assert op.coin == self.coin
         self._put(op)
+
+    def add_transferred(
+        self, coins: list[tr.SoldCoin], network_fee: decimal.Decimal
+    ) -> None:
+        """Add coins from another balance, keeping their original acquisition.
+
+        Args:
+            coins (list[tr.SoldCoin]): Coins withdrawn from the other balance.
+            network_fee (decimal.Decimal): Amount which got lost on the way.
+                It is taken from the first withdrawn coins.
+        """
+        for sc in coins:
+            assert sc.op.coin == self.coin
+            lost = min(network_fee, sc.sold)
+            network_fee -= lost
+            if arrived := sc.sold - lost:
+                self._put(BalancedOperation(sc.op, sold=sc.op.change - arrived))
 
     def _remove(
         self,

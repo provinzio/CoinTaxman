@@ -518,7 +518,13 @@ class Taxman:
 
         elif isinstance(op, tr.Deposit):
             # Coins get deposited onto this platform/balance.
-            self.add_to_balance(op)
+            if op.link and op.link.withdrawn_coins:
+                self.balance_op(op).add_transferred(
+                    op.link.withdrawn_coins, op.link.change - op.change
+                )
+            else:
+                # Unknown origin or the deposit is dated before its withdrawal.
+                self.add_to_balance(op)
 
             if in_tax_year(op):
                 if op.link:
@@ -582,15 +588,17 @@ class Taxman:
 
     def _evaluate_unrealized_sells(self) -> None:
         """Evaluate the unrealized sells at taxation deadline."""
-        for balance in self._balances.values():
+        for key, balance in self._balances.items():
             # Get all left over coins from the balance.
             sold_coins = balance.remove_all()
             for sc in sold_coins:
+                # Transferred coins are not on the platform they were bought on.
+                platform = key[0] if config.MULTI_DEPOT else sc.op.platform
                 # Sum up the portfolio at deadline.
                 # If the evaluation was done with a virtual single depot,
                 # the values per platform might not match the real values at
                 # platform.
-                self.multi_depot_portfolio[sc.op.platform][sc.op.coin] += sc.sold
+                self.multi_depot_portfolio[platform][sc.op.coin] += sc.sold
                 self.single_depot_portfolio[sc.op.coin] += sc.sold
 
                 if sc.op.coin != config.FIAT:
@@ -598,7 +606,7 @@ class Taxman:
                     # the unrealized gain afterwards.
                     unrealized_sell = tr.Sell(
                         utc_time=TAX_DEADLINE,
-                        platform=sc.op.platform,
+                        platform=platform,
                         change=sc.sold,
                         coin=sc.op.coin,
                         line=[-1],
