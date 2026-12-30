@@ -223,19 +223,19 @@ class Book:
                 row = reader.line_num
 
                 # Parse data.
-                if version in (1, 2):
+                # The year can have two or four digits.
+                year_format = "%Y" if _utc_time.index("-") == 4 else "%y"
+                time_format = year_format + "-%m-%d %H:%M:%S"
+                if "+" in _utc_time:
+                    # Time includes a UTC offset (e.g. "+01:00"), convert to UTC.
                     utc_time = datetime.datetime.strptime(
-                        _utc_time, "%Y-%m-%d %H:%M:%S"
-                    )
-                elif version == 3:
-                    utc_time = datetime.datetime.strptime(
-                        _utc_time, "%y-%m-%d %H:%M:%S"
-                    )
+                        _utc_time, time_format + "%z"
+                    ).astimezone(datetime.timezone.utc)
                 else:
-                    log.error("File version not Supported " + str(file_path))
-                    raise NotImplementedError
+                    utc_time = datetime.datetime.strptime(
+                        _utc_time, time_format
+                    ).replace(tzinfo=datetime.timezone.utc)
 
-                utc_time = utc_time.replace(tzinfo=datetime.timezone.utc)
                 change = misc.force_decimal(_change)
                 operation = operation_mapping.get(operation, operation)
                 if operation in (
@@ -275,7 +275,7 @@ class Book:
                     )
                     or (
                         account in ("Spot", "Funding")
-                        and operation 
+                        and operation
                         in (
                             "Transfer Between Main and Funding Wallet",
                             "Transfer Between Spot and Funding",
